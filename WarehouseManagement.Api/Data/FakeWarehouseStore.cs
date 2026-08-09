@@ -13,7 +13,7 @@ public static class FakeWarehouseStore
         SKU = "LAP-001",
         Description = "Business laptop",
         Price = 1200.00m,
-        QuantityInStock = 10,
+        QuantityInStock = 0,
         SupplierName = "Tech Supplier",
         ExpiryDate = null,
         IsArchived = false,
