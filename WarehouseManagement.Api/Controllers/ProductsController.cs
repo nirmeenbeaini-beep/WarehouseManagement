@@ -11,34 +11,32 @@ namespace WarehouseManagement.Api.Controllers;
 [Route("api/products")]
 public class ProductsController : ControllerBase
 {
+    private readonly ProductService _productService;
     private readonly SupplierService _supplierService;
-
-    public ProductsController(SupplierService supplierService)
+    
+    public ProductsController(
+    ProductService productService,
+    SupplierService supplierService)
     {
-        _supplierService = supplierService;
+    _productService = productService;
+    _supplierService = supplierService;
     }
-     [HttpGet]
+    [HttpGet]
     public IActionResult GetAll([FromQuery] bool onlyAvailable = false)
     {
-        var products = FakeWarehouseStore.Products
-            .Where(p => !onlyAvailable || p.QuantityInStock > 0)
-            .OrderByDescending(p => p.CreatedAt)
-            .ToList();
-
-        return Ok(products);
+        return Ok(_productService.GetAll(onlyAvailable));
     }
 
     [HttpGet("{id}")]
     public IActionResult GetById([FromRoute] Guid id)
     {
-        var product = FakeWarehouseStore.Products
-        .FirstOrDefault(p => p.Id == id);
-        
-        if (product is null)
-        {
-            return NotFound();
-        }
-        
+    var product = _productService.GetById(id);
+
+    if (product is null)
+    {
+        return NotFound();
+    }
+    
     return Ok(product);
     }
 
@@ -52,51 +50,20 @@ public class ProductsController : ControllerBase
     {
         return BadRequest("At least one search parameter is required.");
     }
-
-    var products = FakeWarehouseStore.Products.AsEnumerable();
-
-    if (!string.IsNullOrWhiteSpace(name))
-    {
-        products = products.Where(p =>
-            p.Name.Contains(name, StringComparison.OrdinalIgnoreCase));
+    
+    return Ok(_productService.Search(name, supplier));
     }
 
-    if (!string.IsNullOrWhiteSpace(supplier))
-    {
-        products = products.Where(p =>
-            p.SupplierName.Contains(supplier, StringComparison.OrdinalIgnoreCase));
-    }
-
-    return Ok(products.ToList());
-    }
 
     [HttpPost]
     public IActionResult Create([FromBody] CreateProductRequest request)
     {
-    var duplicateSku = FakeWarehouseStore.Products
-        .Any(p => p.SKU.Equals(request.SKU, StringComparison.OrdinalIgnoreCase));
-
-    if (duplicateSku)
+    if (_productService.SkuExists(request.SKU))
     {
         return BadRequest("A product with this SKU already exists.");
     }
 
-    var product = new Product
-    {
-        Id = Guid.NewGuid(),
-        Name = request.Name,
-        SKU = request.SKU,
-        Description = request.Description,
-        Price = request.Price,
-        QuantityInStock = request.QuantityInStock,
-        SupplierName = request.SupplierName,
-        ExpiryDate = request.ExpiryDate,
-        IsArchived = false,
-        CreatedAt = DateTime.UtcNow,
-        LastUpdatedAt = null
-    };
-
-    FakeWarehouseStore.Products.Add(product);
+    var product = _productService.Create(request);
 
     return CreatedAtAction(
         nameof(GetById),
@@ -109,22 +76,21 @@ public class ProductsController : ControllerBase
     public IActionResult UpdateQuantity(
     [FromRoute] Guid id,
     [FromBody] UpdateProductQuantityRequest request)
-{
+    {
     if (request.QuantityInStock < 0)
     {
         return BadRequest("Quantity cannot be negative.");
     }
 
-    var product = FakeWarehouseStore.Products
-        .FirstOrDefault(p => p.Id == id);
+    var product = _productService.UpdateQuantity(
+        id,
+        request.QuantityInStock
+    );
 
     if (product is null)
     {
         return NotFound();
     }
-
-    product.QuantityInStock = request.QuantityInStock;
-    product.LastUpdatedAt = DateTime.UtcNow;
 
     return Ok(product);
     }
@@ -139,22 +105,12 @@ public class ProductsController : ControllerBase
         return BadRequest("Price must be greater than 0.");
     }
 
-    var product = FakeWarehouseStore.Products
-        .FirstOrDefault(p => p.Id == id);
+    var product = _productService.UpdatePrice(id, request.Price);
 
     if (product is null)
     {
         return NotFound();
     }
-
-    var oldPrice = product.Price;
-
-    product.Price = request.Price;
-    product.LastUpdatedAt = DateTime.UtcNow;
-
-    Console.WriteLine(
-        $"Product {product.Id} price changed from {oldPrice} to {product.Price}"
-    );
 
     return Ok(product);
     }
@@ -220,16 +176,12 @@ public class ProductsController : ControllerBase
     [HttpDelete("{id}")]
     public IActionResult Delete([FromRoute] Guid id)
     {
-    var product = FakeWarehouseStore.Products
-        .FirstOrDefault(p => p.Id == id);
+    var product = _productService.Archive(id);
 
     if (product is null)
     {
         return NotFound();
     }
-
-    product.IsArchived = true;
-    product.LastUpdatedAt = DateTime.UtcNow;
 
     return Ok(product);
     }
@@ -262,8 +214,7 @@ public class ProductsController : ControllerBase
     [FromRoute] Guid id,
     [FromRoute] Guid supplierId)
     {
-    var product = FakeWarehouseStore.Products
-        .FirstOrDefault(p => p.Id == id);
+    var product = _productService.GetById(id);
 
     if (product is null)
     {
@@ -279,12 +230,13 @@ public class ProductsController : ControllerBase
 
     if (product.IsArchived)
     {
-        return BadRequest("Archived products cannot be assigned to a supplier.");
+        return BadRequest(
+            "Archived products cannot be assigned to a supplier."
+        );
     }
 
-    product.SupplierName = supplier.Name;
-    product.LastUpdatedAt = DateTime.UtcNow;
+    var updatedProduct = _productService.AssignSupplier(id, supplier);
 
-    return Ok(product);
+    return Ok(updatedProduct);
     }
 }
