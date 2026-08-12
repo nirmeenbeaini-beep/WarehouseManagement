@@ -1,4 +1,7 @@
 using WarehouseManagement.Api.Services;
+using Microsoft.EntityFrameworkCore;
+using WarehouseManagement.Api.Data;
+using WarehouseManagement.Api.Mappings;
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
@@ -7,6 +10,11 @@ builder.Services.AddOpenApi();
 builder.Services.AddControllers();
 builder.Services.AddScoped<SupplierService>();
 builder.Services.AddScoped<ProductService>();
+builder.Services.AddDbContext<WarehouseDbContext>(options =>
+    options.UseNpgsql(
+        builder.Configuration.GetConnectionString("WarehouseDb")));
+
+builder.Services.AddAutoMapper(typeof(MappingProfile));
 
 var app = builder.Build();
 

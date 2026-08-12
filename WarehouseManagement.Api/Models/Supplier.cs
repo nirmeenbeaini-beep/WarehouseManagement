@@ -1,9 +1,17 @@
+using System.ComponentModel.DataAnnotations.Schema;
+
 namespace WarehouseManagement.Api.Models;
 
 public class Supplier
 {
-    public Guid Id { get; set; }
+    public Guid SupplierId { get; set; }
 
+    [NotMapped]
+    public Guid Id
+    { 
+        get => SupplierId;
+        set => SupplierId = value;
+    }
     public string Name { get; set; } = string.Empty;
 
     public string Country { get; set; } = string.Empty;
@@ -13,4 +21,6 @@ public class Supplier
     public string PhoneNumber { get; set; } = string.Empty;
 
     public bool IsActive { get; set; }
+
+    public ICollection<Product> Products { get; set; } = new List<Product>();
 }

@@ -1,9 +1,9 @@
 using Microsoft.AspNetCore.Mvc;
-using WarehouseManagement.Api.Data;
-using WarehouseManagement.Api.Contracts;
-using WarehouseManagement.Api.Models;
 using System.Globalization;
+using AutoMapper;
+using WarehouseManagement.Api.Contracts;
 using WarehouseManagement.Api.Services;
+using WarehouseManagement.Api.ViewModels;
 
 namespace WarehouseManagement.Api.Controllers;
 
@@ -13,230 +13,303 @@ public class ProductsController : ControllerBase
 {
     private readonly ProductService _productService;
     private readonly SupplierService _supplierService;
-    
+    private readonly IMapper _mapper;
+
     public ProductsController(
-    ProductService productService,
-    SupplierService supplierService)
+        ProductService productService,
+        SupplierService supplierService,
+        IMapper mapper)
     {
-    _productService = productService;
-    _supplierService = supplierService;
+        _productService = productService;
+        _supplierService = supplierService;
+        _mapper = mapper;
     }
+
     [HttpGet]
-    public IActionResult GetAll([FromQuery] bool onlyAvailable = false)
+    public async Task<IActionResult> GetAll(
+        [FromQuery] bool onlyAvailable = false)
     {
-        return Ok(_productService.GetAll(onlyAvailable));
+        var products = await _productService.GetAllAsync(onlyAvailable);
+
+        var viewModels =
+            _mapper.Map<List<ProductViewModel>>(products);
+
+        return Ok(viewModels);
     }
 
     [HttpGet("{id}")]
-    public IActionResult GetById([FromRoute] Guid id)
+    public async Task<IActionResult> GetById([FromRoute] Guid id)
     {
-    var product = _productService.GetById(id);
+        var product = await _productService.GetByIdAsync(id);
 
-    if (product is null)
-    {
-        return NotFound();
-    }
-    
-    return Ok(product);
+        if (product is null)
+        {
+            return NotFound();
+        }
+
+        var viewModel =
+            _mapper.Map<ProductViewModel>(product);
+
+        return Ok(viewModel);
     }
 
     [HttpGet("search")]
-    public IActionResult Search(
-    [FromQuery] string? name,
-    [FromQuery] string? supplier)
+    public async Task<IActionResult> Search(
+        [FromQuery] string? name,
+        [FromQuery] string? supplier)
     {
-    if (string.IsNullOrWhiteSpace(name) &&
-        string.IsNullOrWhiteSpace(supplier))
-    {
-        return BadRequest("At least one search parameter is required.");
-    }
-    
-    return Ok(_productService.Search(name, supplier));
-    }
+        if (string.IsNullOrWhiteSpace(name) &&
+            string.IsNullOrWhiteSpace(supplier))
+        {
+            return BadRequest(
+                "At least one search parameter is required.");
+        }
 
+        var products = await _productService.SearchAsync(
+            name,
+            supplier);
+
+        var viewModels =
+            _mapper.Map<List<ProductViewModel>>(products);
+
+        return Ok(viewModels);
+    }
 
     [HttpPost]
-    public IActionResult Create([FromBody] CreateProductRequest request)
+    public async Task<IActionResult> Create(
+        [FromBody] CreateProductRequest request)
     {
-    if (_productService.SkuExists(request.SKU))
-    {
-        return BadRequest("A product with this SKU already exists.");
-    }
+        if (await _productService.SkuExistsAsync(request.SKU))
+        {
+            return BadRequest(
+                "A product with this SKU already exists.");
+        }
 
-    var product = _productService.Create(request);
+        var product =
+            await _productService.CreateAsync(request);
 
-    return CreatedAtAction(
-        nameof(GetById),
-        new { id = product.Id },
-        product
-    );
+        var viewModel =
+            _mapper.Map<ProductViewModel>(product);
+
+        return CreatedAtAction(
+            nameof(GetById),
+            new { id = product.Id },
+            viewModel
+        );
     }
 
     [HttpPost("{id}/quantity")]
-    public IActionResult UpdateQuantity(
-    [FromRoute] Guid id,
-    [FromBody] UpdateProductQuantityRequest request)
+    public async Task<IActionResult> UpdateQuantity(
+        [FromRoute] Guid id,
+        [FromBody] UpdateProductQuantityRequest request)
     {
-    if (request.QuantityInStock < 0)
-    {
-        return BadRequest("Quantity cannot be negative.");
-    }
+        if (request.QuantityInStock < 0)
+        {
+            return BadRequest(
+                "Quantity cannot be negative.");
+        }
 
-    var product = _productService.UpdateQuantity(
-        id,
-        request.QuantityInStock
-    );
+        var product =
+            await _productService.UpdateQuantityAsync(
+                id,
+                request.QuantityInStock);
 
-    if (product is null)
-    {
-        return NotFound();
-    }
+        if (product is null)
+        {
+            return NotFound();
+        }
 
-    return Ok(product);
+        var viewModel =
+            _mapper.Map<ProductViewModel>(product);
+
+        return Ok(viewModel);
     }
 
     [HttpPost("{id}/price")]
-    public IActionResult UpdatePrice(
-    [FromRoute] Guid id,
-    [FromBody] UpdateProductPriceRequest request)
+    public async Task<IActionResult> UpdatePrice(
+        [FromRoute] Guid id,
+        [FromBody] UpdateProductPriceRequest request)
     {
-    if (request.Price <= 0)
-    {
-        return BadRequest("Price must be greater than 0.");
-    }
+        if (request.Price <= 0)
+        {
+            return BadRequest(
+                "Price must be greater than 0.");
+        }
 
-    var product = _productService.UpdatePrice(id, request.Price);
+        var product =
+            await _productService.UpdatePriceAsync(
+                id,
+                request.Price);
 
-    if (product is null)
-    {
-        return NotFound();
-    }
+        if (product is null)
+        {
+            return NotFound();
+        }
 
-    return Ok(product);
+        var viewModel =
+            _mapper.Map<ProductViewModel>(product);
+
+        return Ok(viewModel);
     }
 
     [HttpPost("{id}/image")]
     public async Task<IActionResult> UploadImage(
-    [FromRoute] Guid id,
-    [FromForm] IFormFile file)
+        [FromRoute] Guid id,
+        [FromForm] IFormFile file)
     {
-    var product = FakeWarehouseStore.Products
-        .FirstOrDefault(p => p.Id == id);
+        var product =
+            await _productService.GetByIdAsync(id);
 
-    if (product is null)
-    {
-        return NotFound();
+        if (product is null)
+        {
+            return NotFound();
+        }
+
+        if (file is null || file.Length == 0)
+        {
+            return BadRequest("No file uploaded.");
+        }
+
+        var allowedExtensions = new[]
+        {
+            ".jpg",
+            ".jpeg",
+            ".png"
+        };
+
+        var extension = Path
+            .GetExtension(file.FileName)
+            .ToLowerInvariant();
+
+        if (!allowedExtensions.Contains(extension))
+        {
+            return BadRequest(
+                "Only JPG and PNG files are allowed.");
+        }
+
+        if (file.Length > 2 * 1024 * 1024)
+        {
+            return BadRequest(
+                "File size must not exceed 2 MB.");
+        }
+
+        var uploadsFolder = Path.Combine(
+            Directory.GetCurrentDirectory(),
+            "wwwroot",
+            "uploads"
+        );
+
+        Directory.CreateDirectory(uploadsFolder);
+
+        var fileName = $"{Guid.NewGuid()}{extension}";
+        var filePath = Path.Combine(
+            uploadsFolder,
+            fileName);
+
+        using (var stream = new FileStream(
+            filePath,
+            FileMode.Create))
+        {
+            await file.CopyToAsync(stream);
+        }
+
+        var productImage =
+            await _productService.AddImageAsync(
+                id,
+                fileName,
+                $"/uploads/{fileName}");
+
+        if (productImage is null)
+        {
+            return NotFound();
+        }
+
+        return Ok(productImage);
     }
-
-    if (file is null || file.Length == 0)
-    {
-        return BadRequest("No file uploaded.");
-    }
-
-    var allowedExtensions = new[] { ".jpg", ".jpeg", ".png" };
-    var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
-
-    if (!allowedExtensions.Contains(extension))
-    {
-        return BadRequest("Only JPG and PNG files are allowed.");
-    }
-
-    if (file.Length > 2 * 1024 * 1024)
-    {
-        return BadRequest("File size must not exceed 2 MB.");
-    }
-
-    var uploadsFolder = Path.Combine(
-        Directory.GetCurrentDirectory(),
-        "wwwroot",
-        "uploads"
-    );
-
-    Directory.CreateDirectory(uploadsFolder);
-
-    var fileName = $"{Guid.NewGuid()}{extension}";
-    var filePath = Path.Combine(uploadsFolder, fileName);
-
-    using (var stream = new FileStream(filePath, FileMode.Create))
-    {
-        await file.CopyToAsync(stream);
-    }
-
-    var productImage = new ProductImage
-    {
-        ProductId = product.Id,
-        FileName = fileName,
-        FilePath = $"/uploads/{fileName}"
-    };
-
-    return Ok(productImage);
-    }
-
 
     [HttpDelete("{id}")]
-    public IActionResult Delete([FromRoute] Guid id)
+    public async Task<IActionResult> Delete(
+        [FromRoute] Guid id)
     {
-    var product = _productService.Archive(id);
+        var product =
+            await _productService.ArchiveAsync(id);
 
-    if (product is null)
-    {
-        return NotFound();
-    }
+        if (product is null)
+        {
+            return NotFound();
+        }
 
-    return Ok(product);
+        var viewModel =
+            _mapper.Map<ProductViewModel>(product);
+
+        return Ok(viewModel);
     }
 
     [HttpGet("server-time")]
     public IActionResult GetServerTime(
-    [FromHeader(Name = "Accept-Language")] string? language)
+        [FromHeader(Name = "Accept-Language")]
+        string? language)
     {
-    var supportedLanguages = new[] { "en-US", "fr-FR", "ar-LB" };
+        var supportedLanguages = new[]
+        {
+            "en-US",
+            "fr-FR",
+            "ar-LB"
+        };
 
-    if (string.IsNullOrWhiteSpace(language) ||
-        !supportedLanguages.Contains(language))
-    {
-        language = "en-US";
+        if (string.IsNullOrWhiteSpace(language) ||
+            !supportedLanguages.Contains(language))
+        {
+            language = "en-US";
+        }
+
+        var culture = new CultureInfo(language);
+
+        var formattedDate =
+            DateTime.Now.ToString("F", culture);
+
+        return Ok(new
+        {
+            language,
+            serverTime = formattedDate
+        });
     }
 
-    var culture = new CultureInfo(language);
-
-    var formattedDate = DateTime.Now.ToString("F", culture);
-
-    return Ok(new
-    {
-        language,
-        serverTime = formattedDate
-    });
-    }
-    
     [HttpPost("{id}/assign-supplier/{supplierId}")]
-    public IActionResult AssignSupplier(
-    [FromRoute] Guid id,
-    [FromRoute] Guid supplierId)
+    public async Task<IActionResult> AssignSupplier(
+        [FromRoute] Guid id,
+        [FromRoute] Guid supplierId)
     {
-    var product = _productService.GetById(id);
+        var product =
+            await _productService.GetByIdAsync(id);
 
-    if (product is null)
-    {
-        return NotFound("Product not found.");
-    }
+        if (product is null)
+        {
+            return NotFound("Product not found.");
+        }
 
-    var supplier = _supplierService.GetById(supplierId);
+        var supplier =
+            await _supplierService.GetByIdAsync(supplierId);
 
-    if (supplier is null)
-    {
-        return NotFound("Supplier not found.");
-    }
+        if (supplier is null)
+        {
+            return NotFound("Supplier not found.");
+        }
 
-    if (product.IsArchived)
-    {
-        return BadRequest(
-            "Archived products cannot be assigned to a supplier."
-        );
-    }
+        if (product.IsArchived)
+        {
+            return BadRequest(
+                "Archived products cannot be assigned to a supplier.");
+        }
 
-    var updatedProduct = _productService.AssignSupplier(id, supplier);
+        var updatedProduct =
+            await _productService.AssignSupplierAsync(
+                id,
+                supplier);
 
-    return Ok(updatedProduct);
+        var viewModel =
+            _mapper.Map<ProductViewModel>(updatedProduct);
+
+        return Ok(viewModel);
     }
 }
