@@ -141,3 +141,4 @@ DELETE http://localhost:5291/api/products/b0a8a68c-bd28-4c3b-9825-762cf351e7d3
 ### Assign supplier to product
 
 POST http://localhost:5291/api/products/b0a8a68c-bd28-4c3b-9825-762cf351e7d3/assign-supplier/6e4e097e-7d27-42a4-bd73-e63605f20ff9
+
