@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Mvc;
 using WarehouseManagement.Api.Contracts;
 using WarehouseManagement.Api.Services;
+using AutoMapper;
+using WarehouseManagement.Api.ViewModels;
 
 namespace WarehouseManagement.Api.Controllers;
 
@@ -9,47 +11,66 @@ namespace WarehouseManagement.Api.Controllers;
 public class SuppliersController : ControllerBase
 {
     private readonly SupplierService _supplierService;
+    private readonly IMapper _mapper;
 
-    public SuppliersController(SupplierService supplierService)
+    public SuppliersController(
+        SupplierService supplierService,
+        IMapper mapper)
     {
         _supplierService = supplierService;
+        _mapper = mapper;
     }
 
     [HttpGet]
-    public IActionResult GetAll()
+    public async Task<IActionResult> GetAll()
     {
-        return Ok(_supplierService.GetAll());
+        var suppliers = await _supplierService.GetAllAsync();
+
+        var viewModels =
+            _mapper.Map<List<SupplierViewModel>>(suppliers);
+
+        return Ok(viewModels);
     }
 
     [HttpGet("{id}")]
-    public IActionResult GetById([FromRoute] Guid id)
+    public async Task<IActionResult> GetById([FromRoute] Guid id)
     {
-        var supplier = _supplierService.GetById(id);
+        var supplier = await _supplierService.GetByIdAsync(id);
 
         if (supplier is null)
         {
             return NotFound();
         }
 
-        return Ok(supplier);
+        var viewModel =
+            _mapper.Map<SupplierViewModel>(supplier);
+
+        return Ok(viewModel);
     }
 
     [HttpPost]
-    public IActionResult Create([FromBody] CreateSupplierRequest request)
+    public async Task<IActionResult> Create(
+        [FromBody] CreateSupplierRequest request)
     {
-        var supplier = _supplierService.Create(request);
+        var supplier =
+            await _supplierService.CreateAsync(request);
+
+        var viewModel =
+            _mapper.Map<SupplierViewModel>(supplier);
 
         return CreatedAtAction(
             nameof(GetById),
-            new { id = supplier.Id },
-            supplier
+            new { id = supplier.SupplierId },
+            viewModel
         );
     }
 
     [HttpDelete("{id}")]
-    public IActionResult Deactivate([FromRoute] Guid id)
+    public async Task<IActionResult> Deactivate(
+        [FromRoute] Guid id)
     {
-        var success = _supplierService.Deactivate(id);
+        var success =
+            await _supplierService.DeactivateAsync(id);
 
         if (!success)
         {

@@ -1,27 +1,36 @@
+using Microsoft.EntityFrameworkCore;
 using WarehouseManagement.Api.Contracts;
+using WarehouseManagement.Api.Data;
 using WarehouseManagement.Api.Models;
 
 namespace WarehouseManagement.Api.Services;
 
 public class SupplierService
 {
-    private static readonly List<Supplier> Suppliers = new();
+    private readonly WarehouseDbContext _context;
 
-    public List<Supplier> GetAll()
+    public SupplierService(WarehouseDbContext context)
     {
-        return Suppliers;
+        _context = context;
     }
 
-    public Supplier? GetById(Guid id)
+    public async Task<List<Supplier>> GetAllAsync()
     {
-        return Suppliers.FirstOrDefault(s => s.Id == id);
+        return await _context.Suppliers
+            .ToListAsync();
     }
 
-    public Supplier Create(CreateSupplierRequest request)
+    public async Task<Supplier?> GetByIdAsync(Guid id)
+    {
+        return await _context.Suppliers
+            .FirstOrDefaultAsync(s => s.SupplierId == id);
+    }
+
+    public async Task<Supplier> CreateAsync(CreateSupplierRequest request)
     {
         var supplier = new Supplier
         {
-            Id = Guid.NewGuid(),
+            SupplierId = Guid.NewGuid(),
             Name = request.Name,
             Country = request.Country,
             ContactEmail = request.ContactEmail,
@@ -29,14 +38,16 @@ public class SupplierService
             IsActive = true
         };
 
-        Suppliers.Add(supplier);
+        await _context.Suppliers.AddAsync(supplier);
+        await _context.SaveChangesAsync();
 
         return supplier;
     }
 
-    public bool Deactivate(Guid id)
+    public async Task<bool> DeactivateAsync(Guid id)
     {
-        var supplier = Suppliers.FirstOrDefault(s => s.Id == id);
+        var supplier = await _context.Suppliers
+            .FirstOrDefaultAsync(s => s.SupplierId == id);
 
         if (supplier is null)
         {
@@ -44,6 +55,8 @@ public class SupplierService
         }
 
         supplier.IsActive = false;
+
+        await _context.SaveChangesAsync();
 
         return true;
     }

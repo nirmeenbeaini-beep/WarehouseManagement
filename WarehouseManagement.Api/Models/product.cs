@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations.Schema;
+
 namespace WarehouseManagement.Api.Models;
 
 public class Product
@@ -14,7 +16,24 @@ public class Product
 
     public int QuantityInStock { get; set; }
 
-    public string SupplierName { get; set; } = string.Empty;
+    public Guid? SupplierId { get; set; }
+    
+    public Supplier? Supplier { get; set; }
+
+    [NotMapped]
+    public string SupplierName
+    {
+        get => Supplier?.Name ?? string.Empty;
+        set
+        {
+        if (Supplier is null)
+        {
+            Supplier = new Supplier();
+        }
+
+        Supplier.Name = value;
+        }
+    }
 
     public DateTime? ExpiryDate { get; set; }
 
@@ -23,4 +42,6 @@ public class Product
     public DateTime CreatedAt { get; set; }
 
     public DateTime? LastUpdatedAt { get; set; }
+
+    public ICollection<ProductImage> ProductImages { get; set; } = new List<ProductImage>();
 }

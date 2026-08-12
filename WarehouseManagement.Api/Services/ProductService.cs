@@ -1,53 +1,89 @@
+using Microsoft.EntityFrameworkCore;
+using WarehouseManagement.Api.Contracts;
 using WarehouseManagement.Api.Data;
 using WarehouseManagement.Api.Models;
-using WarehouseManagement.Api.Contracts;
-
 
 namespace WarehouseManagement.Api.Services;
 
 public class ProductService
 {
-     public List<Product> GetAll(bool onlyAvailable)
+    private readonly WarehouseDbContext _context;
+
+    public ProductService(WarehouseDbContext context)
     {
-        return FakeWarehouseStore.Products
-            .Where(p => !onlyAvailable || p.QuantityInStock > 0)
+        _context = context;
+    }
+
+    public async Task<List<Product>> GetAllAsync(bool onlyAvailable)
+    {
+        var query = _context.Products
+            .Include(p => p.Supplier)
+            .Include(p => p.ProductImages)
+            .AsQueryable();
+
+        if (onlyAvailable)
+        {
+            query = query.Where(p => p.QuantityInStock > 0);
+        }
+
+        return await query
             .OrderByDescending(p => p.CreatedAt)
-            .ToList();
+            .ToListAsync();
     }
 
-    public Product? GetById(Guid id)
+    public async Task<Product?> GetByIdAsync(Guid id)
     {
-        return FakeWarehouseStore.Products
-             .FirstOrDefault(p => p.Id == id);
+        return await _context.Products
+            .Include(p => p.Supplier)
+            .Include(p => p.ProductImages)
+            .FirstOrDefaultAsync(p => p.Id == id);
     }
 
-    public List<Product> Search(string? name, string? supplier)
+    public async Task<List<Product>> SearchAsync(
+        string? name,
+        string? supplier)
     {
-        var products = FakeWarehouseStore.Products.AsEnumerable();
+        var query = _context.Products
+            .Include(p => p.Supplier)
+            .AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(name))
         {
-            products = products.Where(p =>
-                p.Name.Contains(name, StringComparison.OrdinalIgnoreCase));
+            query = query.Where(p =>
+                EF.Functions.ILike(p.Name, $"%{name}%"));
         }
 
         if (!string.IsNullOrWhiteSpace(supplier))
         {
-            products = products.Where(p =>
-                p.SupplierName.Contains(supplier, StringComparison.OrdinalIgnoreCase));
+            query = query.Where(p =>
+                p.Supplier != null &&
+                EF.Functions.ILike(
+                    p.Supplier.Name,
+                    $"%{supplier}%"));
         }
 
-        return products.ToList();
+        return await query.ToListAsync();
     }
 
-    public bool SkuExists(string sku)
+    public async Task<bool> SkuExistsAsync(string sku)
     {
-        return FakeWarehouseStore.Products.Any(p =>
-            p.SKU.Equals(sku, StringComparison.OrdinalIgnoreCase));
+        return await _context.Products
+            .AnyAsync(p => p.SKU.ToLower() == sku.ToLower());
     }
 
-    public Product Create(CreateProductRequest request)
+    public async Task<Product> CreateAsync(
+        CreateProductRequest request)
     {
+        Supplier? supplier = null;
+
+        if (!string.IsNullOrWhiteSpace(request.SupplierName))
+        {
+            supplier = await _context.Suppliers
+                .FirstOrDefaultAsync(s =>
+                    s.Name.ToLower() ==
+                    request.SupplierName.ToLower());
+        }
+
         var product = new Product
         {
             Id = Guid.NewGuid(),
@@ -56,21 +92,26 @@ public class ProductService
             Description = request.Description,
             Price = request.Price,
             QuantityInStock = request.QuantityInStock,
-            SupplierName = request.SupplierName,
+            SupplierId = supplier?.SupplierId,
+            Supplier = supplier,
             ExpiryDate = request.ExpiryDate,
             IsArchived = false,
             CreatedAt = DateTime.UtcNow,
             LastUpdatedAt = null
         };
 
-        FakeWarehouseStore.Products.Add(product);
+        await _context.Products.AddAsync(product);
+        await _context.SaveChangesAsync();
 
         return product;
     }
 
-    public Product? UpdateQuantity(Guid id, int quantity)
+    public async Task<Product?> UpdateQuantityAsync(
+        Guid id,
+        int quantity)
     {
-        var product = GetById(id);
+        var product = await _context.Products
+            .FirstOrDefaultAsync(p => p.Id == id);
 
         if (product is null)
         {
@@ -80,12 +121,17 @@ public class ProductService
         product.QuantityInStock = quantity;
         product.LastUpdatedAt = DateTime.UtcNow;
 
+        await _context.SaveChangesAsync();
+
         return product;
     }
 
-    public Product? UpdatePrice(Guid id, decimal price)
+    public async Task<Product?> UpdatePriceAsync(
+        Guid id,
+        decimal price)
     {
-        var product = GetById(id);
+        var product = await _context.Products
+            .FirstOrDefaultAsync(p => p.Id == id);
 
         if (product is null)
         {
@@ -101,12 +147,15 @@ public class ProductService
             $"Product {product.Id} price changed from {oldPrice} to {product.Price}"
         );
 
+        await _context.SaveChangesAsync();
+
         return product;
     }
 
-    public Product? Archive(Guid id)
+    public async Task<Product?> ArchiveAsync(Guid id)
     {
-        var product = GetById(id);
+        var product = await _context.Products
+            .FirstOrDefaultAsync(p => p.Id == id);
 
         if (product is null)
         {
@@ -116,21 +165,55 @@ public class ProductService
         product.IsArchived = true;
         product.LastUpdatedAt = DateTime.UtcNow;
 
+        await _context.SaveChangesAsync();
+
         return product;
     }
 
-    public Product? AssignSupplier(Guid productId, Supplier supplier)
+    public async Task<Product?> AssignSupplierAsync(
+        Guid productId,
+        Supplier supplier)
     {
-        var product = GetById(productId);
+        var product = await _context.Products
+            .FirstOrDefaultAsync(p => p.Id == productId);
 
         if (product is null)
         {
             return null;
         }
 
-        product.SupplierName = supplier.Name;
+        product.SupplierId = supplier.SupplierId;
+        product.Supplier = supplier;
         product.LastUpdatedAt = DateTime.UtcNow;
+
+        await _context.SaveChangesAsync();
 
         return product;
     }
+    public async Task<ProductImage?> AddImageAsync(
+    Guid productId,
+    string fileName,
+    string filePath)
+{
+    var product = await _context.Products
+        .FirstOrDefaultAsync(p => p.Id == productId);
+
+    if (product is null)
+    {
+        return null;
+    }
+
+    var productImage = new ProductImage
+    {
+        Id = Guid.NewGuid(),
+        ProductId = productId,
+        FileName = fileName,
+        FilePath = filePath
+    };
+
+    await _context.ProductImages.AddAsync(productImage);
+    await _context.SaveChangesAsync();
+
+    return productImage;
+}
 }
