@@ -1,12 +1,26 @@
 using WarehouseManagement.Api.Services;
+using Microsoft.EntityFrameworkCore;
+using WarehouseManagement.Api.DbFirstModels;
+using System.Text.Json.Serialization;
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
-builder.Services.AddControllers();
 builder.Services.AddScoped<SupplierService>();
 builder.Services.AddScoped<ProductService>();
+builder.Services.AddDbContext<WarehouseDbFirstContext>(options =>
+    options.UseNpgsql(
+        builder.Configuration.GetConnectionString("WarehouseDbFirst")));
+
+builder.Services.AddScoped<DbFirstProductService>();
+builder.Services
+    .AddControllers()
+    .AddJsonOptions(options =>
+    {
+        options.JsonSerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles;
+    });
 
 var app = builder.Build();
 
