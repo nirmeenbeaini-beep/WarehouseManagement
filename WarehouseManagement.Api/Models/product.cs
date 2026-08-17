@@ -1,5 +1,3 @@
-using System.ComponentModel.DataAnnotations.Schema;
-
 namespace WarehouseManagement.Api.Models;
 
 public class Product
@@ -19,21 +17,6 @@ public class Product
     public Guid? SupplierId { get; set; }
     
     public Supplier? Supplier { get; set; }
-
-    [NotMapped]
-    public string SupplierName
-    {
-        get => Supplier?.Name ?? string.Empty;
-        set
-        {
-        if (Supplier is null)
-        {
-            Supplier = new Supplier();
-        }
-
-        Supplier.Name = value;
-        }
-    }
 
     public DateTime? ExpiryDate { get; set; }
 

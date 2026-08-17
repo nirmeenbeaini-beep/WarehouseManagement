@@ -12,7 +12,7 @@ builder.Services.AddScoped<SupplierService>();
 builder.Services.AddScoped<ProductService>();
 builder.Services.AddDbContext<WarehouseDbContext>(options =>
     options.UseNpgsql(
-        builder.Configuration.GetConnectionString("WarehouseDb")));
+        builder.Configuration.GetConnectionString("DefaultConnection")));
 
 builder.Services.AddAutoMapper(typeof(MappingProfile));
 
